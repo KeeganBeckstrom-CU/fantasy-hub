@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Survivor Path Planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sideline play-sheet, decisive and quick to scan
+   IDEA: the yellow first-down line on a night turf field — your path is the line you have to cross
+   PICTURE: the 8-week strip as yard markers, each holding your pick and its win %
+   COLOUR/TYPE: deep turf, chalk white, first-down yellow; red for a loss. Oswald titles, Barlow body
+   LAYOUT: strip on top, week options left, best remaining paths right; stacks on phones */
+:root{color-scheme:dark;--bg:#0c2318;--bg2:#0f2c1f;--card:#133626;--line:#245039;--ink:#eef3ea;--mut:#9fb8a9;--acc:#ffd23a;--good:#7be3a6;--mid:#ffd23a;--low:#ff9b6a;--bad:#ff5d5d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,14px);max-width:1240px;margin:0 auto}
+h1{font:700 clamp(30px,4.4vw,46px)/1.05 Oswald,sans-serif;margin:0 0 6px;text-wrap:balance;letter-spacing:.2px}
+h2{font:500 22px/1.1 Oswald,sans-serif;margin:0 0 10px}
+.sub{color:var(--mut);margin:0;max-width:70ch}
+.status{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0 4px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 14px}
+.stat b{font:700 24px/1.1 Oswald,sans-serif;display:block}.stat span{font-size:13px;color:var(--mut)}
+.field{position:relative;background:repeating-linear-gradient(90deg,var(--bg2) 0 calc(12.5% - 1px),rgba(238,243,234,.22) calc(12.5% - 1px) 12.5%);border:1px solid var(--line);border-radius:14px;margin-top:16px;overflow:hidden}
+.strip{display:grid;grid-template-columns:repeat(8,minmax(0,1fr))}
+.wk{all:unset;cursor:pointer;padding:12px 6px 14px;text-align:center;position:relative;min-height:112px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.wk:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
+.wk .n{font:500 13px Oswald,sans-serif;color:var(--mut)}
+.wk .t{font:700 clamp(18px,2.6vw,28px)/1.1 Oswald,sans-serif}
+.wk .o{font-size:12px;color:var(--mut)}
+.wk .p{font-weight:700;font-size:14px}
+.wk.ghost .t{opacity:.45}.wk.ghost .p{opacity:.6}
+.wk.sel{background:rgba(255,210,58,.12)}
+.wk.sel::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:var(--acc);box-shadow:0 0 14px var(--acc)}
+.wk.L .t{color:var(--bad);text-decoration:line-through}.wk.W .t{color:var(--good)}
+.tag{font-size:11px;padding:1px 7px;border-radius:99px;background:rgba(255,210,58,.18);color:var(--acc);font-weight:600}
+.legend{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:13px;color:var(--mut);padding:8px 2px 0}
+.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:20px;margin-top:20px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.wkhead{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.res{display:flex;gap:6px}
+button{font:600 14px Barlow,sans-serif;color:var(--ink);background:#1b4733;border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 14px;cursor:pointer}
+button:hover{border-color:var(--acc)}button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.on{background:var(--acc);color:#1a1a0a;border-color:var(--acc)}
+button.lose.on{background:var(--bad);border-color:var(--bad);color:#fff}
+.opt{display:grid;grid-template-columns:62px minmax(0,1fr) 64px minmax(0,1.3fr) 76px;align-items:center;gap:10px;padding:9px 6px;border-top:1px solid var(--line)}
+.opt:first-of-type{border-top:0}
+.opt .tm{font:700 20px Oswald,sans-serif}.opt .vs{font-size:13px;color:var(--mut)}
+.opt .wp{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.bar{height:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+.run{font-size:12px;color:var(--mut);margin-top:3px}
+.opt.cur{background:rgba(255,210,58,.08);border-radius:8px}
+.opt.dog{opacity:.55}
+.opt button{min-height:36px;padding:0 10px;font-size:13px}
+.best{font-size:11px;font-weight:700;color:#1a1a0a;background:var(--acc);border-radius:4px;padding:0 5px;margin-left:6px;vertical-align:2px}
+.path{border-top:1px solid var(--line);padding:10px 0}
+.path:first-of-type{border-top:0;padding-top:0}
+.pr{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.pr b{font:700 22px Oswald,sans-serif;color:var(--acc)}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+.chip{font-size:12.5px;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.07);white-space:nowrap}
+.chip em{font-style:normal;color:var(--mut)}
+.chip.fixed{background:rgba(255,210,58,.16)}
+.used{display:flex;flex-wrap:wrap;gap:6px}
+.used .chip{font-size:13px}.used .chip.mine{background:rgba(255,210,58,.18)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.alert{border-radius:10px;padding:10px 14px;margin-top:14px;font-weight:600}
+.alert.bad{background:rgba(255,93,93,.15);border:1px solid var(--bad)}
+.alert.warn{background:rgba(255,210,58,.12);border:1px solid var(--acc)}
+.foot{color:var(--mut);font-size:13px;margin-top:18px}
+.g{color:var(--good)}.m{color:var(--mid)}.l{color:var(--low)}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.strip{grid-template-columns:repeat(4,minmax(0,1fr))}.field{background:var(--bg2)}.wk{border-bottom:1px solid var(--line);min-height:96px}
+ .opt{grid-template-columns:52px minmax(0,1fr) 56px 70px}.opt .barcell{grid-column:1/-1;grid-row:2}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.wk,.opt{transition:background .2s}
+</style></head><body>
+<a href="../" style="position:fixed;top:10px;left:10px;z-index:50;padding:6px 12px;border-radius:999px;background:rgba(8,19,12,.85);border:1px solid #21402b;color:#eef5ef;text-decoration:none;font:600 13px system-ui,sans-serif">‹ Fantasy HQ</a>
+<main class="band">
+<h1>Survivor path planner</h1>
+<p class="sub">Your 2026 Sleeper survivor pool, weeks 11–18. Pick a week, choose a team, and the best remaining paths are recalculated around it. Teams you've used are removed automatically.</p>
+<div class="status" id="status"></div>
+<div id="alert"></div>
+<div class="field"><div class="strip" id="strip"></div></div>
+<div class="legend"><span>Solid = your pick · faded = best-path suggestion · yellow line = week you're viewing</span><span>Win %: <b class="g">80+</b> · <b class="m">70–79</b> · <b class="l">under 70</b></span></div>
+<div class="grid">
+<section class="panel" id="weekPanel"></section>
+<section class="panel"><h2>Best remaining paths</h2><div id="paths"></div>
+<div class="tools"><button id="undo">Undo last pick</button><button id="reset">Clear my picks</button></div></section>
+</div>
+<section class="panel" style="margin-top:20px"><h2>Teams off the board</h2><div class="used" id="used"></div></section>
+<p class="foot">Win probabilities are from ESPN's FPI matchup predictor, pulled Nov 19, 2026. Path odds = the chance you win every remaining week, which is what you need with no revives left. Projections shift with injuries, so check again before each lock. Picks are saved in this browser only.</p>
+</main>
+<script>
+{
+const G=[[11,"IND","HOU",74.7],[11,"MIA","BUF",94.8],[11,"NO","CHI",78.5],[11,"TEN","DAL",80.5],[11,"TB","DET",61.3],[11,"ARI","KC",88.3],[11,"PIT","PHI",35.8],[11,"BAL","CAR",68.7],[11,"NYJ","LAC",69.5],[11,"LV","DEN",86.3],[11,"JAX","NYG",19],[11,"MIN","SF",63.1],[11,"CIN","WSH",23.6],[12,"GB","LAR",66],[12,"CHI","DET",50.5],[12,"PHI","DAL",78.8],[12,"KC","BUF",55.5],[12,"DEN","PIT",40.3],[12,"NO","CIN",82],[12,"NYG","IND",55.6],[12,"NYJ","MIA",35.3],[12,"ATL","MIN",82.7],[12,"TEN","JAX",89.8],[12,"BAL","HOU",81.1],[12,"NE","LAC",63.7],[12,"WSH","ARI",41.3],[12,"SEA","SF",63.4],[12,"LV","CLE",64.1],[12,"CAR","TB",68.9],[13,"KC","LAR",53.4],[13,"DET","ATL",22],[13,"JAX","CHI",44.5],[13,"CIN","CLE",17.8],[13,"WSH","TEN",40.6],[13,"GB","NO",32.9],[13,"SF","NYG",17],[13,"LAC","TB",71.7],[13,"MIA","DEN",90.1],[13,"PHI","ARI",52.3],[13,"CAR","MIN",72.4],[13,"BUF","NE",14],[13,"HOU","PIT",41.3],[13,"DAL","SEA",62.1],[14,"MIN","NE",20.4],[14,"ATL","CLE",56],[14,"TEN","DET",83.2],[14,"CHI","MIA",14.4],[14,"DEN","NYJ",26.1],[14,"IND","PHI",42.2],[14,"HOU","WSH",33.8],[14,"NO","CAR",58.6],[14,"TB","BAL",31.2],[14,"LAC","LV",36.7],[14,"KC","CIN",53.1],[14,"LAR","SF",58.7],[14,"NYG","SEA",80.2],[14,"BUF","GB",38.7],[14,"PIT","JAX",77.5],[15,"SF","LAC",20.1],[15,"SEA","PHI",19.9],[15,"CHI","BUF",61.7],[15,"MIA","GB",82.7],[15,"IND","TEN",42.4],[15,"CLE","NYG",57.2],[15,"BAL","PIT",64.7],[15,"NO","TB",73.6],[15,"ATL","WSH",64.1],[15,"CIN","CAR",26.9],[15,"JAX","HOU",39],[15,"NYJ","ARI",51.6],[15,"DEN","LV",19.5],[15,"DAL","LAR",66.8],[15,"DET","MIN",55.6],[15,"NE","KC",87.3],[16,"HOU","PHI",24.9],[16,"GB","CHI",59.9],[16,"BUF","DEN",40.2],[16,"LAR","SEA",48],[16,"TB","ATL",24.4],[16,"CIN","IND",22.5],[16,"WSH","MIN",75.1],[16,"CAR","PIT",57.3],[16,"LAC","MIA",36.6],[16,"ARI","NO",63.8],[16,"NE","NYJ",49.5],[16,"CLE","BAL",56.9],[16,"TEN","LV",48.1],[16,"SF","KC",46.8],[16,"JAX","DAL",36],[16,"NYG","DET",76.9],[17,"BAL","CIN",82.2],[17,"DEN","NE",29.1],[17,"KC","LAC",25],[17,"LAR","TB",42.1],[17,"WSH","JAX",82],[17,"NO","ATL",44.7],[17,"IND","CLE",46.8],[17,"NYG","DAL",72.7],[17,"PIT","TEN",32.9],[17,"BUF","MIA",12.9],[17,"MIN","NYJ",22.2],[17,"SEA","CAR",31],[17,"LV","ARI",57.7],[17,"DET","CHI",57.1],[17,"PHI","SF",89.3],[17,"HOU","GB",52.2],[18,"NYJ","BUF",87.3],[18,"CLE","CIN",85.8],[18,"LAC","DEN",71.2],[18,"DET","GB",50],[18,"JAX","IND",21.1],[18,"LV","KC",89.9],[18,"SEA","LAR",58.4],[18,"CHI","MIN",52.4],[18,"MIA","NE",63.2],[18,"TB","NO",32.1],[18,"PHI","NYG",60.7],[18,"SF","ARI",12.8],[18,"DAL","WSH",37.9],[18,"ATL","CAR",67],[18,"PIT","BAL",41.3],[18,"TEN","HOU",80.5]];
+const HIST=[["LAC","L"],["PHI","W"],["KC","W"],["BAL","W"],["CIN","W"],["LAR","L"],["DEN","W"],["NE","W"],["DET","W"],["SF","W"]];
+const WEEKS=[11,12,13,14,15,16,17,18], REVIVES=2;
+const OPT={};WEEKS.forEach(w=>OPT[w]={});
+G.forEach(([w,a,h,hp])=>{const p=hp/100;OPT[w][h]={p,o:a,home:true};OPT[w][a]={p:1-p,o:h,home:false}});
+const KEY='kb-survivor-2026';
+let picks={},res={},hist=[];
+try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');picks=s.picks||{};res=s.res||{};hist=s.hist||[]}catch(e){}
+let sel=WEEKS.find(w=>!picks[w])||11;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({picks,res,hist}))}catch(e){}};
+const usedBase=new Set(HIST.map(x=>x[0]));
+const cls=p=>p>=.8?'g':p>=.7?'m':'l';
+const pct=p=>(p*100).toFixed(0)+'%';
+const vs=(w,t)=>(OPT[w][t].home?'vs ':'@ ')+OPT[w][t].o;
+const usedSet=(except)=>{const s=new Set(usedBase);for(const w in picks)if(+w!==except)s.add(picks[w]);return s};
+// beam search over open weeks
+function bestPaths(fixed,k=5,beamW=4000){
+  const open=WEEKS.filter(w=>!fixed[w]);
+  const used=new Set(usedBase);for(const w in fixed)used.add(fixed[w]);
+  let base=1;for(const w in fixed){if(res[w]==='W')continue;if(res[w]==='L'){base=0;break}base*=OPT[w][fixed[w]].p}
+  let beam=[{p:base,t:[],s:used}];
+  for(const w of open){const nb=[];
+    for(const b of beam)for(const t in OPT[w]){const q=OPT[w][t].p;if(q<.5||b.s.has(t))continue;nb.push({p:b.p*q,t:[...b.t,t],par:b})}
+    nb.sort((x,y)=>y.p-x.p);beam=nb.slice(0,beamW).map(n=>{const s=new Set(n.par.s);s.add(n.t[n.t.length-1]);return{p:n.p,t:n.t,s}});
+    if(!beam.length)return[];}
+  return beam.slice(0,k).map(b=>{const m={...fixed};open.forEach((w,i)=>m[w]=b.t[i]);return{p:b.p,m}});
+}
+const losses=()=>HIST.filter(x=>x[1]==='L').length+Object.values(res).filter(r=>r==='L').length;
+function render(){
+  const L=losses(),dead=L>REVIVES;
+  const top=dead?[]:bestPaths(picks,5);
+  const plan=top[0]?top[0].m:{};
+  const madeCount=Object.keys(picks).length;
+  const curOdds=top[0]?top[0].p:0;
+  document.getElementById('status').innerHTML=[
+    [dead?'Out':(REVIVES+1-L)===1?'1 life':(REVIVES+1-L)+' lives', dead?'eliminated':'next loss ends it'],
+    [`${madeCount}/8`,'weeks picked'],
+    [dead?'—':(curOdds*100).toFixed(1)+'%','odds to win out'],
+    [`${22-madeCount}`,'unused teams left']
+  ].map(([b,s])=>`<div class="stat"><b>${b}</b><span>${s}</span></div>`).join('');
+  document.getElementById('alert').innerHTML=dead?'<div class="alert bad">That\'s a third loss, so you\'re eliminated. Clear the L to keep planning.</div>':
+    (madeCount&&top.length&&curOdds<.12?'<div class="alert warn">Your picks have pushed your win-out odds below 12%. Check the paths on the right for a safer route.</div>':'');
+  document.getElementById('strip').innerHTML=WEEKS.map(w=>{
+    const t=picks[w]||plan[w], mine=!!picks[w];
+    if(!t)return`<button class="wk ${w===sel?'sel':''}" data-w="${w}"><span class="n">WEEK ${w}</span><span class="t">—</span><span class="o">no safe pick</span></button>`;
+    const q=OPT[w][t].p;
+    return`<button class="wk ${mine?'':'ghost'} ${w===sel?'sel':''} ${res[w]||''}" data-w="${w}" aria-label="Week ${w}"><span class="n">WEEK ${w}</span><span class="t">${t}</span><span class="o">${vs(w,t)}</span><span class="p ${cls(q)}">${pct(q)}</span>${mine?(res[w]?`<span class="tag">${res[w]==='W'?'Won':'Lost'}</span>`:'<span class="tag">Picked</span>'):''}</button>`}).join('');
+  // week panel
+  const w=sel, used=usedSet(w);
+  const rows=Object.entries(OPT[w]).filter(([t])=>!used.has(t)).map(([t,o])=>{
+    let run=0;if(!dead){const f={...picks,[w]:t};const r=bestPaths(f,1,1500);run=r[0]?r[0].p:0}
+    return{t,...o,run}}).sort((a,b)=>b.run-a.run||b.p-a.p);
+  const maxRun=Math.max(...rows.map(r=>r.run),.0001);
+  document.getElementById('weekPanel').innerHTML=`<div class="wkhead"><h2 style="margin:0">Week ${w}: your options</h2>
+   ${picks[w]?`<div class="res"><button class="${res[w]==='W'?'on':''}" data-r="W">Mark won</button><button class="lose ${res[w]==='L'?'on':''}" data-r="L">Mark lost</button><button data-clear="${w}">Unpick</button></div>`:''}</div>
+   <p class="sub" style="font-size:14px;margin-bottom:8px">Sorted by your odds of winning out if you take each team this week, with the rest of the path set up around it.</p>
+   ${rows.map((r,i)=>`<div class="opt ${picks[w]===r.t?'cur':''} ${r.p<.5?'dog':''}">
+     <div class="tm">${r.t}</div>
+     <div><div class="vs">${r.home?'vs':'@'} ${r.o}</div></div>
+     <div class="wp ${cls(r.p)}">${pct(r.p)}</div>
+     <div class="barcell"><div class="bar"><i style="width:${(r.run/maxRun*100).toFixed(1)}%"></i></div><div class="run">Win-out odds ${r.run?(r.run*100).toFixed(1)+'%':'—'}${i===0&&r.run?'<span class="best">BEST</span>':''}</div></div>
+     <div>${picks[w]===r.t?'<button disabled>Picked</button>':`<button data-pick="${r.t}">Pick</button>`}</div></div>`).join('')}`;
+  document.getElementById('paths').innerHTML=dead?'<p class="sub">No paths. You\'re out.</p>':top.length?top.map((p,i)=>`<div class="path"><div class="pr"><span>Path ${i+1}</span><b>${(p.p*100).toFixed(1)}%</b></div>
+    <div class="chips">${WEEKS.map(w=>`<span class="chip ${picks[w]?'fixed':''}"><em>${w}</em> ${p.m[w]} <span class="${cls(OPT[w][p.m[w]].p)}">${pct(OPT[w][p.m[w]].p)}</span></span>`).join('')}</div>
+    <button data-apply="${i}">Use this path</button></div>`).join(''):'<p class="sub">No path where you are favored every week. Try unpicking a team.</p>';
+  window.__top=top;
+  const u=[...HIST.map(([t,r],i)=>`<span class="chip">${t} <em>wk ${i+1} ${r}</em></span>`),...WEEKS.filter(w=>picks[w]).map(w=>`<span class="chip mine">${picks[w]} <em>wk ${w}</em></span>`)];
+  document.getElementById('used').innerHTML=u.join('');
+  save();
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.w){sel=+b.dataset.w}
+  else if(b.dataset.pick){hist.push({...picks});picks[sel]=b.dataset.pick;delete res[sel];const nx=WEEKS.find(w=>!picks[w]);if(nx)sel=nx}
+  else if(b.dataset.r){res[sel]=res[sel]===b.dataset.r?undefined:b.dataset.r;if(!res[sel])delete res[sel]}
+  else if(b.dataset.clear){hist.push({...picks});delete picks[sel];delete res[sel]}
+  else if(b.dataset.apply){hist.push({...picks});picks={...window.__top[+b.dataset.apply].m}}
+  else if(b.id==='undo'){if(hist.length){picks=hist.pop();for(const w in res)if(!picks[w])delete res[w]}}
+  else if(b.id==='reset'){hist.push({...picks});picks={};res={};sel=11}
+  else return;
+  render();
+});
+render();
+}
+
+</script>
+</body></html>
