@@ -77,6 +77,7 @@ button.lose.on{background:var(--bad);border-color:var(--bad);color:#fff}
 <main class="band">
 <h1>Survivor path planner</h1>
 <p class="sub">Your 2026 Sleeper survivor pool, weeks 11–18. Pick a week, choose a team, and the best remaining paths are recalculated around it. Teams you've used are removed automatically.</p>
+<p class="sub" id="livenote" style="font-size:13px">Checking ESPN for current lines…</p>
 <div class="status" id="status"></div>
 <div id="alert"></div>
 <div class="field"><div class="strip" id="strip"></div></div>
@@ -174,6 +175,32 @@ document.addEventListener('click',e=>{
   render();
 });
 render();
+// Live from ESPN's public scoreboard: current betting lines replace the saved win %, and finished games
+// grade your picks (W/L) unless you've marked them yourself. Nothing is sent anywhere.
+const LIVE_AB={WAS:'WSH'};
+const imp=ml=>{const n=Number(String(ml).replace(/[^0-9.+-]/g,''));return !n?null:n<0?-n/(-n+100):100/(n+100)};
+async function liveUpdate(){
+  const note=document.getElementById('livenote');let lines=0,graded=0,seen=0;
+  for(const w of WEEKS){
+    let d;try{d=await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?seasontype=2&week=${w}&dates=2026`,{cache:'no-store'}).then(r=>r.ok?r.json():null)}catch(e){d=null}
+    if(!d)continue;seen++;
+    for(const ev of d.events||[]){const c=(ev.competitions||[])[0];if(!c)continue;
+      const H=c.competitors.find(t=>t.homeAway==='home'),A=c.competitors.find(t=>t.homeAway==='away');if(!H||!A)continue;
+      const h=LIVE_AB[H.team.abbreviation]||H.team.abbreviation,a=LIVE_AB[A.team.abbreviation]||A.team.abbreviation;
+      if(!OPT[w][h]||!OPT[w][a])continue;
+      const st=(c.status||{}).type||{};
+      if(st.completed){const hw=H.winner?true:A.winner?false:null;
+        if(hw!==null&&picks[w]&&(picks[w]===h||picks[w]===a)&&!res[w]){res[w]=(picks[w]===h)===hw?'W':'L';graded++}
+        OPT[w][h].final=OPT[w][a].final=true;continue}
+      const o=(c.odds||[])[0];if(!o)continue;
+      const ml=side=>{const t=o[side+'TeamOdds'],m=o.moneyline&&o.moneyline[side];return (t&&t.moneyLine)??(m&&m.close&&m.close.odds)??(m&&m.open&&m.open.odds)};const ph=imp(ml('home')),pa=imp(ml('away'));
+      if(ph&&pa){const p=ph/(ph+pa);OPT[w][h].p=p;OPT[w][a].p=1-p;OPT[w][h].live=OPT[w][a].live=true;lines++}
+    }
+  }
+  if(note)note.textContent=seen?`Updated from ESPN just now: ${lines} game${lines===1?'':'s'} with current lines${graded?`, ${graded} pick${graded===1?'':'s'} graded`:''}. Other weeks use the saved odds.`:'Couldn\'t reach ESPN; using the saved odds.';
+  if(seen){const nx=WEEKS.find(w=>!picks[w]&&!Object.values(OPT[w]).some(t=>t.final));if(nx&&!picks[sel])sel=nx;render()}
+}
+liveUpdate();
 }
 
 </script>
