@@ -23,6 +23,7 @@
 --acc:#7cc4ff;--acc2:#5aa9f5;--win:#4ee3a0;--loss:#ff8077;--q:#ffc35a;
 --sh:0 1px 2px rgba(5,15,35,.25),0 8px 24px rgba(5,15,35,.25)}
 *{box-sizing:border-box;min-width:0}
+html{background:#1f467f}
 body{margin:0;color:var(--ink);font:15px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip;
   background:radial-gradient(1200px 520px at 10% -10%,#4a7fc4 0,transparent 60%),radial-gradient(900px 420px at 100% 0,#3a6db1 0,transparent 55%),linear-gradient(180deg,#2b5a99,#1f467f 70%);background-attachment:fixed;font-feature-settings:"tnum"}
 a{color:inherit}
@@ -133,6 +134,17 @@ details .games{margin-top:6px}
 .chip.pick{background:var(--acc);color:#0d2244;border-color:var(--acc)}
 #q{width:100%;max-width:520px;font-size:18px;min-height:52px;border-radius:14px;padding:0 16px;box-shadow:var(--sh)}
 .res{margin-top:16px}
+.fpks{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 24px}
+.fpk{padding:8px 0;border-top:1px solid var(--line)}
+.fpk label.chk{align-items:flex-start;cursor:pointer;min-height:44px}.fpk label.chk input{margin-top:3px;flex:none}
+.fpk details{margin:2px 0 0 26px}.fpk summary{font-size:13.5px;min-height:38px}
+.fpk details label.chk{font-size:13.5px;min-height:38px}
+.fhd button{min-height:36px;font-size:14px;padding:0 12px}
+.fp{padding:7px 0;border-top:1px solid var(--line)}
+.fpn{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.fpt{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.ftag{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--panel2);color:var(--mute);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ftag.for{background:rgba(78,227,160,.16);color:var(--win)}.ftag.vs{background:rgba(255,128,119,.16);color:var(--loss)}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:2px 10px;padding-inline-start:calc(7.5em + 10px);text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mute);font-size:12px}.stack td:empty{display:none}.sc .big{font-size:32px}.grid2{grid-template-columns:minmax(0,1fr)}.ctl{margin-left:0}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -147,7 +159,7 @@ details .games{margin-top:6px}
     <form id="uf"><input id="un" aria-label="Sleeper username" placeholder="Sleeper username" autocomplete="off"> <button>Load</button></form>
   </div>
   <nav class="nav" id="nav">
-    <a href="#board" data-r="board">Live</a><a href="#season" data-r="season">Season</a><a href="#recap" data-r="recap">Recap</a><a href="#guillotine" data-r="guillotine">Guillotine</a><a href="#survivor" data-r="survivor">Survivor</a><a href="#search" data-r="search">Player lookup</a>
+    <a href="#board" data-r="board">Live</a><a href="#focus" data-r="focus">My matchups</a><a href="#season" data-r="season">Season</a><a href="#recap" data-r="recap">Recap</a><a href="#guillotine" data-r="guillotine">Guillotine</a><a href="#survivor" data-r="survivor">Survivor</a><a href="#search" data-r="search">Player lookup</a>
   </nav>
 </div></header>
 <main class="wrap" id="app"><div class="status">Loading…</div></main>
@@ -463,6 +475,72 @@ function board(){
   <p class="foot">Win odds use a normal model of what's left to score (spread = half of each player's remaining projection). "Player-min" counts game minutes left for each of your starters. Playoff odds simulate ${po[0]?.sim?.N||6000} seasons with your league's real schedule and each team's season scoring average; ties go to points for. Projections are Sleeper's (Rotowire), rescored with each league's settings.</p>`;
 }
 
+/* ---------- my matchups (priority leagues) ---------- */
+function focusState(){try{const v=JSON.parse(store.get('sb_focus')||'null');if(v)return{lg:v.lg||[],ex:v.ex||{}}}catch(e){}return{lg:null,ex:{}}}
+function focusSave(v){store.set('sb_focus',JSON.stringify(v))}
+const fxWeek=()=>S.season+'-'+S.week;
+const fxKey=(id,a,b)=>id+':'+Math.min(a,b)+'-'+Math.max(a,b);
+const findNeed=(M,x,y)=>M.sim&&!M.guil?M.sim.needs.find(n=>(n.a===x&&n.b===y)||(n.a===y&&n.b===x)):null;
+function focusList(){
+  const f=focusState(),wk=new Set(f.ex[fxWeek()]||[]),out=[];
+  for(const M of S.models){if(!M.me)continue;const lg=lname(M.l);
+    if(f.lg&&f.lg.includes(M.id)&&M.my){
+      if(M.guil){if(M.sim&&M.sim.alive){const o=(M.alive||[]).filter(t=>t.rid!==M.me.rid),low=o[o.length-1];
+        out.push({M,lg,a:M.my,b:low||null,aN:'You',bN:low?M.teams[low.rid].name+' (lowest other)':'',p:M.sim.me,pl:'to survive',mine:true})}}
+      else out.push({M,lg,a:M.my,b:M.op,aN:'You',bN:M.opT?M.opT.name:'No opponent',p:M.wp,pl:'to win',mine:true})}
+    if(M.guil)continue;
+    for(const [x,y] of pairs(S.M[M.id])){if(x===M.me.rid||y===M.me.rid||!wk.has(fxKey(M.id,x,y)))continue;
+      const n=findNeed(M,x,y),root=!!n&&Math.abs(n.swing)>=.005,r=root?n.root:x,o=r===x?y:x,A=M.wk[r],B=M.wk[o];if(!A||!B)continue;
+      out.push({M,lg,a:A,b:B,aN:M.teams[r].name,bN:M.teams[o].name,p:phi((A.live-B.live)/Math.sqrt(A.sd**2+B.sd**2+1)),pl:'',root,mine:false})}}
+  return{f,out};
+}
+function focusPicker(f){
+  const sel=new Set(f.lg||[]),wk=new Set(f.ex[fxWeek()]||[]);
+  const rows=S.models.filter(M=>M.me).map(M=>{
+    const desc=M.guil?(M.sim&&M.sim.alive?'Guillotine · you vs the lowest other team':'Guillotine · chopped'):M.op?`You ${f1(M.my.act)} – ${f1(M.op.act)} ${esc(M.opT.name)}`:'No matchup this week';
+    const ex=M.guil?[]:pairs(S.M[M.id]).filter(p=>!p.includes(M.me.rid)).map(([x,y])=>{const n=findNeed(M,x,y);return{k:fxKey(M.id,x,y),x,y,n,sw:n?Math.abs(n.swing):0}}).sort((a,b)=>b.sw-a.sw);
+    const nEx=ex.filter(e=>wk.has(e.k)).length,open=S.fOpen&&S.fOpen.has(M.id);
+    return `<div class="fpk"><label class="chk"><input type="checkbox" data-fl="${esc(M.id)}"${sel.has(M.id)?' checked':''}><span><b>${esc(lname(M.l))}</b><br><span class="muted">${desc}</span></span></label>
+    ${ex.length?`<details data-fd="${esc(M.id)}"${open?' open':''}><summary>Other matchups${nEx?` · ${nEx} picked`:''}</summary>${ex.map(e=>`<label class="chk"><input type="checkbox" data-fx="${esc(e.k)}"${wk.has(e.k)?' checked':''}><span>${esc(M.teams[e.x]?.name)} vs ${esc(M.teams[e.y]?.name)}${e.sw>=.01?` <span class="pill good">root for ${esc(M.teams[e.n.root]?.name)} · +${Math.round(e.sw*100)} playoff odds</span>`:''}</span></label>`).join('')}</details>`:''}</div>`}).join('');
+  return `<div class="panel" style="margin-top:14px"><div class="ch fhd"><b style="font-size:16px">Pick your priority matchups</b><span><button type="button" data-fa="all">All mine</button> <button type="button" data-fa="none">Clear</button> <button type="button" data-fa="done">Done</button></span></div>
+  <p class="muted" style="margin:4px 0 6px;font-size:13px">Saved in this browser. Your own matchups stay picked every week. "Other matchups" are games between two other teams in a league (handy when you need someone to lose); those reset each week.</p><div class="fpks">${rows}</div></div>`;
+}
+function focusCard(m){
+  const a=m.a,b=m.b,cls=m.p==null?'':m.p>=.6?'win':m.p<=.4?'loss':'toss';
+  return `<a class="card ${cls}" href="#l-${esc(m.M.id)}"><div class="ch"><b>${esc(m.lg)}</b><span>${m.mine?(m.M.guil?'Guillotine':'Your matchup'):m.root?'Root for '+esc(m.aN):'Other matchup'}</span></div>
+  <div class="sc"><div><span class="big num">${f1(a.act)}</span><small>${esc(m.aN)}</small></div><span>–</span><div><span class="big num">${b?f1(b.act):'—'}</span><small>${esc(m.bN)}</small></div></div>
+  <div class="pj">Live projection <b>${f1(a.live)}</b> – <b>${b?f1(b.live):'—'}</b></div>
+  <div class="line ${cls==='win'?'w':cls==='loss'?'l':''}"><i style="width:${Math.round((m.p??0)*100)}%"></i></div>
+  <div class="row"><span><b>${pc(m.p)}</b> ${m.mine?m.pl:'for '+esc(m.aN)}</span><span>${a.cnt.live+(b?b.cnt.live:0)} on the field now</span></div>
+  <div class="pips">${m.mine?'You':'Left'}${dots(a.cnt)} &nbsp; ${m.mine?'Opp':'Right'}${dots(b?b.cnt:{done:0,live:0,pre:0})}</div></a>`;
+}
+function focus(){
+  const {f,out}=focusList();if(f.lg===null)S.fPick=true;
+  const P={};
+  out.forEach(m=>[[m.a,true],[m.b,false]].forEach(([t,isA])=>{if(!t)return;
+    const cls=m.mine||m.root?(isA?'for':'vs'):'',lab=m.mine?(isA?'You':'Opp')+' · '+m.lg:(isA?m.aN:m.bN)+' · '+m.lg;
+    t.ps.forEach(x=>{if(x.empty||!x.g)return;const e=P[x.id]||(P[x.id]={x,tags:[]});e.tags.push({cls,lab,act:x.act,pj:x.pj})})}));
+  const byG={};Object.values(P).forEach(e=>{const g=e.x.g;(byG[g.id]=byG[g.id]||{g,es:[]}).es.push(e)});
+  const net=e=>e.tags.filter(t=>t.cls==='for').length-e.tags.filter(t=>t.cls==='vs').length;
+  const box=({g,es})=>{es.sort((p,q)=>net(q)-net(p)||q.x.act-p.x.act);const pre=g.state==='pre';
+    return `<div class="game ${g.state}"><div class="gh"><span>${esc(g.away.ab)} @ ${esc(g.home.ab)} <span class="num">${pre?'':g.away.score+'–'+g.home.score}</span></span><span class="st">${pre?esc(kick(g)):esc(g.detail)}</span></div>
+    ${es.map(e=>`<div class="fp"><div class="fpn"><span>${esc(e.x.f)} <span class="muted">${esc(e.x.pos)}</span>${e.x.inj&&pre?` <span class="pill ${e.x.out?'bad':'warn'}">${esc(e.x.inj)}</span>`:''}</span><span class="${net(e)>0?'for':net(e)<0?'vs':'muted'}" style="font-size:12.5px;font-weight:700">${net(e)>0?'+'+net(e):net(e)<0?'−'+(-net(e)):''}</span></div>
+    <div class="fpt">${e.tags.map(t=>`<span class="ftag ${t.cls}" title="${esc(t.lab)}">${esc(t.lab)} · <span class="num">${pre?'proj '+f1(t.pj):f1(t.act)}</span></span>`).join('')}</div></div>`).join('')}</div>`};
+  const grp=st=>Object.values(byG).filter(o=>o.g.state===st).sort((p,q)=>p.g.start-q.g.start);
+  const now=grp('in'),nxt=grp('pre'),fin=grp('post');
+  const nNow=now.reduce((a,o)=>a+o.es.length,0),nNxt=nxt.reduce((a,o)=>a+o.es.length,0);
+  let h=`<h1>${out.length?`My matchups: ${nNow} player${nNow===1?'':'s'} on the field right now`:'My matchups'}</h1>
+  <p class="sub">Only the leagues you picked. Every starter from both sides, grouped by NFL game. Green is playing for you, red against you; +2 means he starts for you in two of these matchups.${S.fPick?'':` <button type="button" data-fa="edit" style="margin-left:6px">Edit picks</button>`}</p>`;
+  if(S.fPick)h+=focusPicker(f);
+  if(!out.length)return h+(S.fPick?'':'<p class="status">No matchups picked. Tap Edit picks.</p>');
+  h+=`<div class="wall" style="margin-top:16px">${out.map(focusCard).join('')}</div>
+  <h2>On the field now <small>${nNow} player${nNow===1?'':'s'} in ${now.length} game${now.length===1?'':'s'}</small></h2><div class="games">${now.map(box).join('')||'<p class="muted">None of these players are in a game right now.</p>'}</div>
+  <h2>Still to play <small>${nNxt} player${nNxt===1?'':'s'}</small></h2><div class="games">${nxt.map(box).join('')||'<p class="muted">Nobody left to kick off.</p>'}</div>
+  <details id="ffin"${S.ffOpen?' open':''}><summary>Finished games</summary><div class="games">${fin.map(box).join('')||'<p class="muted">No finished games yet.</p>'}</div></details>
+  <p class="foot">Guillotine: "Opp" is whichever other team is currently projected lowest, since that's who you're racing. Points are each league's own scoring.</p>`;
+  return h;
+}
+
 /* ---------- season ---------- */
 function deadlines(){
   const rows=S.models.filter(M=>M.me&&!M.guil).map(M=>{const dl=M.l.settings.trade_deadline;
@@ -668,8 +746,9 @@ function render(){
   if(!S.ready)return;const r=route();
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===r||(r.startsWith('l-')&&a.dataset.r==='board')));
   const fin=document.getElementById('fin');if(fin)S.finOpen=fin.open;
+  const ffin=document.getElementById('ffin');if(ffin)S.ffOpen=ffin.open;
   if(r==='search'&&document.getElementById('q')){$('#sres').innerHTML=searchResults(S.q||'')}
-  else{const html=r.startsWith('l-')?detail(r.slice(2)):r==='season'?season():r==='recap'?recap():r==='guillotine'?guillotine():r==='survivor'?survivor():r==='search'?searchView():board();if(html)$('#app').innerHTML=html}
+  else{const html=r.startsWith('l-')?detail(r.slice(2)):r==='focus'?focus():r==='season'?season():r==='recap'?recap():r==='guillotine'?guillotine():r==='survivor'?survivor():r==='search'?searchView():board();if(html)$('#app').innerHTML=html}
   if(r==='recap')loadHistory();
   $('#upd').textContent=S.updated?`Updated ${S.updated.toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'})}${S.espnOk?'':' · game clocks unavailable'}`:'';
 }
@@ -687,7 +766,21 @@ $('#un').value=S.user;
 $('#uf').addEventListener('submit',e=>{e.preventDefault();const v=$('#un').value.trim();if(!v)return;S.user=v;store.set('sb_user',v);start()});
 $('#rf').addEventListener('click',()=>tick());
 $('#app').addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;$('#sres').innerHTML=searchResults(S.q)}});
-$('#app').addEventListener('click',e=>{const b=e.target.closest('button[data-used],button[data-pick]');if(!b)return;const sv=survState();sv.used=sv.used||[];sv.picks=sv.picks||{};
+$('#app').addEventListener('change',e=>{const t=e.target,d=t.dataset||{};if(d.fl==null&&d.fx==null)return;
+  const f=focusState(),w=fxWeek();f.lg=f.lg||[];const ex=f.ex[w]||[];
+  if(d.fl!=null)f.lg=t.checked?[...new Set([...f.lg,d.fl])]:f.lg.filter(x=>x!==d.fl);
+  else f.ex[w]=t.checked?[...new Set([...ex,d.fx])]:ex.filter(x=>x!==d.fx);
+  for(const k in f.ex)if(k!==w)delete f.ex[k];
+  S.fPick=true;focusSave(f);render()});
+$('#app').addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.fd){S.fOpen=S.fOpen||new Set();d.open?S.fOpen.add(d.dataset.fd):S.fOpen.delete(d.dataset.fd)}},true);
+$('#app').addEventListener('click',e=>{const fa=e.target.closest('button[data-fa]');
+  if(fa){const v=fa.dataset.fa,f=focusState();
+    if(v==='edit')S.fPick=true;else if(v==='done')S.fPick=false;
+    else if(v==='all'){f.lg=S.models.filter(M=>M.me).map(M=>M.id);focusSave(f)}
+    else if(v==='none'){f.lg=[];f.ex={};focusSave(f)}
+    if(v==='done'&&f.lg===null){f.lg=[];focusSave(f)}
+    render();return}
+  const b=e.target.closest('button[data-used],button[data-pick]');if(!b)return;const sv=survState();sv.used=sv.used||[];sv.picks=sv.picks||{};
   if(b.dataset.used){const t=b.dataset.used;sv.used=sv.used.includes(t)?sv.used.filter(x=>x!==t):[...sv.used,t];if(sv.picks[S.week]===t&&!sv.used.includes(t))delete sv.picks[S.week]}
   else{const t=b.dataset.pick;if(sv.picks[S.week]===t){delete sv.picks[S.week];sv.used=sv.used.filter(x=>x!==t)}else{const old=sv.picks[S.week];sv.used=sv.used.filter(x=>x!==old);sv.picks[S.week]=t;if(!sv.used.includes(t))sv.used.push(t)}}
   survSave(sv);render()});
